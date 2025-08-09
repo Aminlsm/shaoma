@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>手机扫码测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            padding: 10px;
+        }
+        
+        .container {
+            max-width: 100%;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 10px 0;
+            font-weight: 500;
+        }
+        
+        .btn.primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn.success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn.danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .info-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .info-list li {
+            padding: 10px;
+            margin: 5px 0;
+            background: #f8f9fa;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+        
+        .info-list li.success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+        
+        .info-list li.error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 style="text-align: center; margin-bottom: 20px;">📱 手机扫码测试</h1>
+        
+        <div id="status" class="status info">
+            正在检测环境...
+        </div>
+        
+        <div id="info-section">
+            <h3>环境检测结果</h3>
+            <ul id="info-list" class="info-list">
+                <!-- 动态填充 -->
+            </ul>
+        </div>
+        
+        <div id="action-section" style="margin-top: 20px;">
+            <button id="test-camera" class="btn primary">测试摄像头访问</button>
+            <button id="open-main" class="btn success" style="display: none;">打开扫码工具</button>
+        </div>
+        
+        <div id="help-section" style="margin-top: 20px;">
+            <h3>使用说明</h3>
+            <p style="color: #666; line-height: 1.6;">
+                1. 确保使用HTTPS环境访问<br>
+                2. 允许浏览器访问摄像头权限<br>
+                3. 建议使用Chrome、Safari等现代浏览器<br>
+                4. 如果仍无法使用，请部署到GitHub Pages
+            </p>
+        </div>
+    </div>
+
+    <script>
+        class MobileTester {
+            constructor() {
+                this.statusEl = document.getElementById('status');
+                this.infoListEl = document.getElementById('info-list');
+                this.testBtn = document.getElementById('test-camera');
+                this.openBtn = document.getElementById('open-main');
+                
+                this.init();
+            }
+            
+            init() {
+                this.checkEnvironment();
+                this.testBtn.addEventListener('click', () => this.testCamera());
+                this.openBtn.addEventListener('click', () => this.openMainApp());
+            }
+            
+            checkEnvironment() {
+                const checks = [
+                    {
+                        name: 'HTTPS协议',
+                        test: () => location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1',
+                        message: location.protocol === 'https:' ? '✅ 使用HTTPS协议' : '❌ 需要HTTPS协议'
+                    },
+                    {
+                        name: '摄像头API支持',
+                        test: () => navigator.mediaDevices && navigator.mediaDevices.getUserMedia,
+                        message: navigator.mediaDevices ? '✅ 浏览器支持摄像头API' : '❌ 浏览器不支持摄像头API'
+                    },
+                    {
+                        name: '移动设备检测',
+                        test: () => /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent),
+                        message: /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ? '✅ 移动设备' : 'ℹ️ 桌面设备'
+                    },
+                    {
+                        name: '浏览器类型',
+                        test: () => true,
+                        message: `ℹ️ ${navigator.userAgent.match(/(Chrome|Safari|Firefox|Edge)/)?.[0] || '未知浏览器'}`
+                    }
+                ];
+                
+                let allPassed = true;
+                checks.forEach(check => {
+                    const passed = check.test();
+                    if (check.name === 'HTTPS协议' || check.name === '摄像头API支持') {
+                        allPassed = allPassed && passed;
+                    }
+                    
+                    const li = document.createElement('li');
+                    li.textContent = check.message;
+                    li.className = passed ? 'success' : 'error';
+                    this.infoListEl.appendChild(li);
+                });
+                
+                if (allPassed) {
+                    this.statusEl.textContent = '✅ 环境检测通过，可以测试摄像头';
+                    this.statusEl.className = 'status success';
+                } else {
+                    this.statusEl.textContent = '❌ 环境检测未通过，摄像头功能可能无法使用';
+                    this.statusEl.className = 'status error';
+                }
+            }
+            
+            async testCamera() {
+                this.testBtn.textContent = '测试中...';
+                this.testBtn.disabled = true;
+                
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment' }
+                    });
+                    
+                    // 测试成功，立即停止流
+                    stream.getTracks().forEach(track => track.stop());
+                    
+                    this.statusEl.textContent = '✅ 摄像头测试成功！可以使用扫码功能';
+                    this.statusEl.className = 'status success';
+                    this.openBtn.style.display = 'block';
+                    
+                } catch (error) {
+                    let errorMsg = '摄像头测试失败：';
+                    if (error.name === 'NotAllowedError') {
+                        errorMsg += '权限被拒绝，请允许摄像头访问';
+                    } else if (error.name === 'NotFoundError') {
+                        errorMsg += '未找到摄像头设备';
+                    } else {
+                        errorMsg += error.message;
+                    }
+                    
+                    this.statusEl.textContent = '❌ ' + errorMsg;
+                    this.statusEl.className = 'status error';
+                }
+                
+                this.testBtn.textContent = '重新测试摄像头';
+                this.testBtn.disabled = false;
+            }
+            
+            openMainApp() {
+                window.location.href = 'index.html';
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            new MobileTester();
+        });
+    </script>
+</body>
+</html>
