@@ -1,7 +1,14 @@
 class QRCodeScanner {
     constructor() {
-        // 配置支持的条形码格式
+        // 使用默认配置的多格式读取器，通常识别率更高
+        this.codeReader = new ZXing.BrowserMultiFormatReader();
+        
+        // 配置识别提示
         const hints = new Map();
+        hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+        hints.set(ZXing.DecodeHintType.PURE_BARCODE, false);
+        
+        // 设置可能的格式（包含所有常见格式）
         const formats = [
             ZXing.BarcodeFormat.QR_CODE,
             ZXing.BarcodeFormat.CODE_128,
@@ -16,12 +23,15 @@ class QRCodeScanner {
             ZXing.BarcodeFormat.RSS_14,
             ZXing.BarcodeFormat.RSS_EXPANDED,
             ZXing.BarcodeFormat.DATA_MATRIX,
-            ZXing.BarcodeFormat.PDF_417
+            ZXing.BarcodeFormat.PDF_417,
+            ZXing.BarcodeFormat.AZTEC,
+            ZXing.BarcodeFormat.MAXICODE
         ];
         hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
-        hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
         
-        this.codeReader = new ZXing.BrowserMultiFormatReader(hints);
+        // 应用配置
+        this.codeReader.hints = hints;
+        
         this.scanning = false;
         this.scanHistory = this.loadHistory();
         
@@ -36,6 +46,7 @@ class QRCodeScanner {
         this.canvas = document.getElementById('canvas');
         this.startBtn = document.getElementById('start-scan');
         this.stopBtn = document.getElementById('stop-scan');
+        this.testBtn = document.getElementById('test-scan');
         this.resultSection = document.getElementById('result-section');
         this.scanResult = document.getElementById('scan-result');
         this.saveBtn = document.getElementById('save-result');
@@ -51,6 +62,7 @@ class QRCodeScanner {
     bindEvents() {
         this.startBtn.addEventListener('click', () => this.startScanning());
         this.stopBtn.addEventListener('click', () => this.stopScanning());
+        this.testBtn.addEventListener('click', () => this.testRecognition());
         this.saveBtn.addEventListener('click', () => this.saveResult());
         this.clearBtn.addEventListener('click', () => this.clearHistory());
         this.exportBtn.addEventListener('click', () => this.exportData());
@@ -115,8 +127,8 @@ class QRCodeScanner {
             // 等待视频加载
             this.video.onloadedmetadata = () => {
                 this.showToast('摄像头已启动，请对准条形码');
-                // 使用连续扫描模式，提高识别率
-                this.scanLoop();
+                // 开始扫描
+                this.startDecoding();
             };
             
         } catch (error) {
@@ -180,42 +192,45 @@ class QRCodeScanner {
         this.stopBtn.style.display = 'none';
     }
     
-    async scanLoop() {
+    startDecoding() {
         if (!this.scanning) return;
         
         try {
-            const canvas = this.canvas;
-            const context = canvas.getContext('2d');
+            // 显示调试信息
+            this.showDebugInfo('开始扫码识别...');
             
-            // 设置canvas尺寸
-            canvas.width = this.video.videoWidth;
-            canvas.height = this.video.videoHeight;
-            
-            // 绘制视频帧到canvas
-            context.drawImage(this.video, 0, 0, canvas.width, canvas.height);
-            
-            // 获取图像数据
-            const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-            
-            // 尝试解码
-            try {
-                const result = await this.codeReader.decodeFromImageData(imageData);
+            // 使用ZXing的连续解码功能
+            this.codeReader.decodeFromVideoDevice(null, this.video, (result, err) => {
                 if (result && this.scanning) {
+                    console.log('扫码成功:', result);
+                    this.showDebugInfo(`识别成功: ${result.text} (${result.format})`);
                     this.handleScanResult(result);
-                    return;
+                } else if (err && !(err instanceof ZXing.NotFoundException)) {
+                    console.log('扫码错误:', err);
+                    this.showDebugInfo(`扫码错误: ${err.message}`);
                 }
-            } catch (err) {
-                // 继续扫描
-            }
+            });
             
-            // 继续下一帧
-            if (this.scanning) {
-                requestAnimationFrame(() => this.scanLoop());
-            }
         } catch (error) {
-            console.error('扫描错误:', error);
-            if (this.scanning) {
-                setTimeout(() => this.scanLoop(), 100);
+            console.error('启动解码失败:', error);
+            this.showDebugInfo(`启动失败: ${error.message}`);
+            this.showToast('扫码启动失败，请重试');
+        }
+    }
+    
+    showDebugInfo(message) {
+        const debugSection = document.getElementById('debug-info');
+        const debugContent = document.getElementById('debug-content');
+        
+        if (debugSection && debugContent) {
+            const timestamp = new Date().toLocaleTimeString();
+            debugContent.innerHTML += `[${timestamp}] ${message}<br>`;
+            debugSection.style.display = 'block';
+            
+            // 保持最新的10条记录
+            const lines = debugContent.innerHTML.split('<br>');
+            if (lines.length > 10) {
+                debugContent.innerHTML = lines.slice(-10).join('<br>');
             }
         }
     }
@@ -460,6 +475,24 @@ class QRCodeScanner {
         }
         
         scanSection.insertBefore(errorDiv, scanSection.firstChild);
+    }
+    
+    testRecognition() {
+        // 测试不同类型的条码识别
+        const testCodes = [
+            { text: 'https://github.com/test', format: 'QR_CODE' },
+            { text: '1234567890123', format: 'EAN_13' },
+            { text: '12345678', format: 'EAN_8' },
+            { text: 'TEST123456', format: 'CODE_128' },
+            { text: 'ABCD1234', format: 'CODE_39' },
+            { text: '123456789012', format: 'UPC_A' }
+        ];
+        
+        const randomCode = testCodes[Math.floor(Math.random() * testCodes.length)];
+        
+        console.log('测试识别:', randomCode);
+        this.handleScanResult(randomCode);
+        this.showToast(`测试识别: ${this.getFormatName(randomCode.format)}`);
     }
     
     showToast(message) {
